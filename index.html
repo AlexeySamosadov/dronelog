@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>DroneLog — drone flight log & battery cycle tracker (free, offline)</title>
+<meta name="description" content="A simple drone flight log for recreational and Part-107 pilots: log flights per drone (date, location, duration, altitude, purpose, conditions), track LiPo battery charge cycles & health, keep a clean FAA-style logbook. Works offline on your phone, private, free." />
+<link rel="canonical" href="https://alexeysamosadov.github.io/dronelog/" />
+<meta property="og:title" content="DroneLog — drone flight & battery log" />
+<meta property="og:description" content="Log flights per drone (date, location, duration, altitude, purpose), track LiPo battery cycles & health, keep a clean flight logbook. Offline, private, free." />
+<meta property="og:type" content="website" />
+<style>
+  :root{ --bg:#0a0e17; --surface:#121826; --surface2:#1b2336; --line:#283349; --txt:#e8eef9; --mut:#8a98b4; --sky:#3da5ff; --sky2:#6fc0ff; --good:#4fd08a; --bad:#ff7a6b; --warn:#ffc24b; }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{background:var(--bg);color:var(--txt);font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif}
+  header{display:flex;align-items:center;gap:10px;padding:14px 18px;max-width:600px;margin:0 auto;position:sticky;top:0;background:var(--bg);z-index:10}
+  .logo{font-weight:800;letter-spacing:-.4px}.logo b{color:var(--sky)}
+  .grow{flex:1}
+  .pill{font-size:13px;color:var(--mut);border:1px solid var(--line);border-radius:99px;padding:6px 12px;cursor:pointer;background:var(--surface)}
+  .pill:hover{border-color:var(--sky)}
+  .pill.pro{color:#06101f;background:var(--sky);border-color:var(--sky);font-weight:700}
+  main{max-width:600px;margin:0 auto;padding:6px 18px 110px}
+  h1.hero{font-size:21px;margin:6px 0 2px}
+  .sub{color:var(--mut);font-size:14px;margin:0 0 16px}
+  button{font:inherit;color:var(--txt);background:var(--surface2);border:1px solid var(--line);border-radius:14px;padding:12px 16px;cursor:pointer}
+  button:hover{border-color:var(--sky)}
+  button.primary{background:var(--sky);color:#06101f;border-color:var(--sky);font-weight:800}
+  .tabs{display:flex;gap:8px;margin:0 0 16px}
+  .tabs .t{flex:1;text-align:center;padding:10px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--mut);cursor:pointer;font-size:14px;font-weight:600}
+  .tabs .t.sel{background:var(--surface2);color:var(--sky);border-color:var(--sky)}
+  .fab{position:fixed;right:18px;bottom:18px;z-index:20}
+  .fab button{box-shadow:0 8px 24px rgba(0,0,0,.5);font-size:16px;padding:15px 20px}
+  .card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:15px 16px;margin-bottom:11px;cursor:pointer;display:flex;align-items:center;gap:12px}
+  .card:hover{border-color:var(--sky)}
+  .card .ic{width:42px;height:42px;border-radius:12px;background:var(--surface2);display:grid;place-items:center;font-size:20px;flex:none}
+  .card .body{flex:1;min-width:0}
+  .card .name{font-weight:700;font-size:17px}
+  .card .meta{color:var(--mut);font-size:13px;margin-top:2px}
+  .badge{font-size:12px;font-weight:700;border-radius:99px;padding:3px 9px;white-space:nowrap}
+  .badge.ok{color:var(--good);background:rgba(79,208,138,.12)}
+  .badge.warn{color:var(--warn);background:rgba(255,194,75,.13)}
+  .badge.bad{color:#06101f;background:var(--bad)}
+  .empty{color:var(--mut);text-align:center;padding:34px 10px}
+  .stat-grid{display:grid;grid-template-columns:1fr 1fr;gap:11px;margin-bottom:18px}
+  .stat{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:14px 16px}
+  .stat .v{font-size:24px;font-weight:800;color:var(--sky2)}
+  .stat .k{color:var(--mut);font-size:13px;margin-top:2px}
+  .insp{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:13px 15px;margin-bottom:10px}
+  .insp .d{font-weight:700;color:var(--sky2)}
+  .insp .tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
+  .tag{font-size:12px;background:var(--surface2);border:1px solid var(--line);border-radius:99px;padding:3px 9px;color:var(--mut)}
+  .tag.g{color:var(--good)} .tag.b{color:var(--bad)} .tag.w{color:var(--warn)}
+  .insp .note{color:var(--mut);font-size:14px;margin-top:7px;white-space:pre-wrap}
+  .back{color:var(--mut);background:transparent;border:0;padding:6px 0;cursor:pointer;font-size:15px}
+  .meter{height:7px;border-radius:99px;background:var(--surface2);overflow:hidden;margin-top:8px}
+  .meter > i{display:block;height:100%;background:var(--sky)}
+  .meter > i.warn{background:var(--warn)} .meter > i.bad{background:var(--bad)}
+  /* form/modal */
+  .modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.7);display:flex;align-items:flex-end;justify-content:center;z-index:50}
+  @media(min-width:600px){.modal-bg{align-items:center}}
+  .modal{background:var(--surface);border:1px solid var(--line);border-radius:20px 20px 0 0;padding:20px;max-width:600px;width:100%;max-height:92vh;overflow:auto}
+  @media(min-width:600px){.modal{border-radius:20px}}
+  .modal h3{margin:0 0 10px}
+  label{font-size:13px;color:var(--mut);display:block;margin:12px 0 5px}
+  input,select,textarea{width:100%;background:var(--bg);border:1px solid var(--line);color:var(--txt);border-radius:12px;padding:12px;font:inherit}
+  textarea{min-height:64px;resize:vertical}
+  .seg{display:flex;gap:8px;flex-wrap:wrap}
+  .seg .opt{flex:1;min-width:74px;text-align:center;padding:11px 8px;border:1px solid var(--line);border-radius:12px;background:var(--bg);cursor:pointer;font-size:14px}
+  .seg .opt.sel{background:var(--sky);color:#06101f;border-color:var(--sky);font-weight:700}
+  .row2{display:flex;gap:10px}.row2>*{flex:1}
+  .modrow{display:flex;gap:8px;justify-content:flex-end;margin-top:16px;flex-wrap:wrap}
+  .feats{font-size:14px;color:var(--mut);padding-left:18px}.feats li{margin:4px 0}
+  .err{color:var(--bad);font-size:13px;min-height:16px}.ok{color:var(--good);font-size:13px;min-height:16px}
+  .modal input.mono{font:12px/1.4 ui-monospace,Menlo,monospace}
+  .linklike{color:var(--sky);cursor:pointer;font-size:13px}
+  .del{color:var(--bad);background:transparent;border:0;cursor:pointer;font-size:13px;padding:6px 0}
+  footer{max-width:600px;margin:0 auto;color:var(--mut);font-size:12.5px;text-align:center;padding:18px;border-top:1px solid var(--line)}
+  footer a{color:var(--mut)}
+  .toast{position:fixed;bottom:84px;left:50%;transform:translateX(-50%);background:var(--surface2);border:1px solid var(--line);border-radius:12px;padding:11px 16px;z-index:60;opacity:0;transition:.25s;font-size:14px}
+  .toast.show{opacity:1}
+  .secthead{display:flex;align-items:center;justify-content:space-between;margin:18px 0 8px}
+  .secthead h2{font-size:15px;margin:0;color:var(--mut);font-weight:700;text-transform:uppercase;letter-spacing:.5px}
+</style>
+</head>
+<body>
+<header>
+  <span class="logo">🚁 <b>Drone</b>Log</span>
+  <div class="grow"></div>
+  <button class="pill" onclick="exportCSV()">⤓ Export ✦</button>
+  <span class="pill" id="proPill" onclick="openLicense()">Pro</span>
+</header>
+
+<main id="app"></main>
+
+<div class="fab"><button class="primary" id="fab" onclick="fabAction()">＋</button></div>
+<footer>
+  DroneLog — a flight &amp; battery logbook that lives on your phone, not on paper. 100% private &amp; offline, no account.<br>
+  Free for unlimited drones, flights &amp; battery cycle tracking. ✦ Pro: CSV flight-log export, battery health report, maintenance log, flight stats.
+</footer>
+<div id="toast" class="toast"></div>
+
+<script>
+const PUBLIC_JWK = {"kty":"EC","x":"WtfP-BC5gEEY1lC_jXotAFIVyNFI4zGA0UzoWA7rlpM","y":"QI3utjMsQ_67DYGisuXuujBiqowW_uBIPyO3V5CvL60","crv":"P-256"};
+const PAY = { wallet:"0xe339997037C7e1C81829fA3e110d3e82B4bDd48E", chain:"Base", token:"USDC", price:"9",
+  contact:"https://github.com/AlexeySamosadov/dronelog/issues/new" };
+
+const $ = s => document.querySelector(s);
+let S = load() || { drones:[], batteries:[], maint:[] };
+if(!S.drones) S.drones=[]; if(!S.batteries) S.batteries=[]; if(!S.maint) S.maint=[];
+let pro = false;
+let view = { name:"flights", droneId:null };
+
+function load(){ try{ return JSON.parse(localStorage.getItem("dronelog")); }catch(e){ return null; } }
+function save(){ localStorage.setItem("dronelog", JSON.stringify(S)); }
+const today = () => new Date().toISOString().slice(0,10);
+const fmt = d => { try{ return new Date(d+"T00:00").toLocaleDateString(undefined,{year:"numeric",month:"short",day:"numeric"}); }catch(e){ return d; } };
+function drone(id){ return S.drones.find(d=>d.id===id); }
+function battery(id){ return S.batteries.find(b=>b.id===id); }
+function allFlights(){ const f=[]; S.drones.forEach(d=>(d.flights||[]).forEach(fl=>f.push({...fl,_drone:d}))); return f.sort((a,b)=>b.date.localeCompare(a.date)); }
+function droneMinutes(d){ return (d.flights||[]).reduce((s,f)=>s+(+f.duration||0),0); }
+function totalMinutes(){ return S.drones.reduce((s,d)=>s+droneMinutes(d),0); }
+function totalFlights(){ return S.drones.reduce((s,d)=>s+(d.flights?d.flights.length:0),0); }
+function fmtDur(min){ min=Math.round(min||0); const h=Math.floor(min/60), m=min%60; return h?(h+"h "+m+"m"):(m+"m"); }
+function batHealth(b){ const cyc=b.cycles||0; const rated=b.rated||300; const pct=Math.max(0,Math.min(100,Math.round(100-(cyc/rated)*100))); return {cyc,rated,pct}; }
+function esc(s){ return String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
+
+/* ---------- render ---------- */
+function render(){
+  $("#proPill").textContent = pro?"✓ Pro":"Pro"; $("#proPill").classList.toggle("pro",pro);
+  if(view.name==="drone"){ $("#fab").textContent="＋ Flight"; renderDrone(); return; }
+  if(view.name==="batteries"){ $("#fab").textContent="＋ Battery"; }
+  else if(view.name==="drones"){ $("#fab").textContent="＋ Drone"; }
+  else { $("#fab").textContent="＋ Flight"; }
+  let h = `<div class="tabs">
+    <div class="t${view.name==="flights"?" sel":""}" onclick="tab('flights')">Dashboard</div>
+    <div class="t${view.name==="drones"?" sel":""}" onclick="tab('drones')">Drones</div>
+    <div class="t${view.name==="batteries"?" sel":""}" onclick="tab('batteries')">Batteries</div>
+  </div><div id="tabbody"></div>`;
+  $("#app").innerHTML = h;
+  if(view.name==="drones") renderDrones();
+  else if(view.name==="batteries") renderBatteries();
+  else renderDashboard();
+}
+function tab(n){ view={name:n,droneId:null}; render(); }
+
+function renderDashboard(){
+  const flights=allFlights();
+  let h = `<div class="stat-grid">
+    <div class="stat"><div class="v">${totalFlights()}</div><div class="k">Total flights</div></div>
+    <div class="stat"><div class="v">${fmtDur(totalMinutes())}</div><div class="k">Total flight time</div></div>
+    <div class="stat"><div class="v">${S.drones.length}</div><div class="k">Drones</div></div>
+    <div class="stat"><div class="v">${S.batteries.length}</div><div class="k">Batteries</div></div>
+  </div>`;
+  if(S.drones.length){
+    h += `<div class="secthead"><h2>Per-drone totals</h2></div>`;
+    S.drones.forEach(d=>{
+      h += `<div class="card" onclick="openDrone('${d.id}')"><div class="ic">🚁</div>
+        <div class="body"><div class="name">${esc(d.name)}</div>
+        <div class="meta">${(d.flights?d.flights.length:0)} flights · ${fmtDur(droneMinutes(d))}${d.model?(" · "+esc(d.model)):""}</div></div>
+        <span class="badge ok">${fmtDur(droneMinutes(d))}</span></div>`;
+    });
+  }
+  h += `<div class="secthead"><h2>Recent flights</h2></div>`;
+  if(!flights.length){ h += `<div class="empty">No flights logged yet — tap <b>＋ Flight</b> to add your first flight. 🚁</div>`; }
+  else {
+    flights.slice(0,30).forEach(f=>{ h += flightCard(f, true); });
+  }
+  $("#tabbody").innerHTML = h;
+}
+
+function flightCard(f, showDrone){
+  const tags=[];
+  if(showDrone) tags.push(`<span class="tag">🚁 ${esc(f._drone?f._drone.name:"")}</span>`);
+  tags.push(`<span class="tag">⏱ ${fmtDur(+f.duration||0)}</span>`);
+  if(f.altitude) tags.push(`<span class="tag">⛰ ${esc(f.altitude)} ft</span>`);
+  if(f.purpose) tags.push(`<span class="tag${f.purpose==="Part-107"?" w":""}">${esc(f.purpose)}</span>`);
+  const bat = f.batteryId ? battery(f.batteryId) : null;
+  if(bat) tags.push(`<span class="tag">🔋 ${esc(bat.label)}</span>`);
+  if(f.weather) tags.push(`<span class="tag">${esc(f.weather)}</span>`);
+  if(f.incident && f.incident!=="none") tags.push(`<span class="tag b">⚠ incident</span>`);
+  const onclick = f._drone ? `onclick="openDrone('${f._drone.id}')"` : "";
+  return `<div class="insp" ${onclick} style="cursor:pointer"><div class="d">${fmt(f.date)}${f.location?(" · "+esc(f.location)):""}</div>
+    <div class="tags">${tags.join("")}</div>${f.notes?`<div class="note">${esc(f.notes)}</div>`:""}</div>`;
+}
+
+function renderDrones(){
+  let h="";
+  if(!S.drones.length){ h += `<div class="empty">No drones yet — tap <b>＋ Drone</b> to add your aircraft. 🚁</div>`; }
+  else S.drones.forEach(d=>{
+    h += `<div class="card" onclick="openDrone('${d.id}')"><div class="ic">🚁</div>
+      <div class="body"><div class="name">${esc(d.name)}</div>
+      <div class="meta">${d.model?esc(d.model)+" · ":""}${(d.flights?d.flights.length:0)} flights · ${fmtDur(droneMinutes(d))}${d.faa?(" · FAA "+esc(d.faa)):""}</div></div></div>`;
+  });
+  $("#tabbody").innerHTML = h;
+}
+
+function renderDrone(){
+  const d = drone(view.droneId); if(!d){ view={name:"drones",droneId:null}; return render(); }
+  let h = `<button class="back" onclick="tab('drones')">‹ All drones</button>
+    <h1 class="hero">${esc(d.name)}</h1>
+    <p class="sub">${d.model?esc(d.model)+" · ":""}${(d.flights?d.flights.length:0)} flights · ${fmtDur(droneMinutes(d))}${d.faa?(" · FAA "+esc(d.faa)):""}
+      <button class="pill" style="padding:3px 9px" onclick="editDrone('${d.id}')">edit</button></p>`;
+  if(!d.flights || !d.flights.length){ h += `<div class="empty">No flights yet — tap <b>＋ Flight</b> to log one for this drone.</div>`; }
+  else d.flights.forEach(f=>{ h += flightCardDetail(f, d); });
+  $("#app").innerHTML = h;
+}
+function flightCardDetail(f, d){
+  const tags=[];
+  tags.push(`<span class="tag">⏱ ${fmtDur(+f.duration||0)}</span>`);
+  if(f.altitude) tags.push(`<span class="tag">⛰ ${esc(f.altitude)} ft</span>`);
+  if(f.purpose) tags.push(`<span class="tag${f.purpose==="Part-107"?" w":""}">${esc(f.purpose)}</span>`);
+  const bat = f.batteryId ? battery(f.batteryId) : null;
+  if(bat) tags.push(`<span class="tag">🔋 ${esc(bat.label)}</span>`);
+  if(f.weather) tags.push(`<span class="tag">${esc(f.weather)}</span>`);
+  if(f.incident && f.incident!=="none") tags.push(`<span class="tag b">⚠ incident</span>`);
+  return `<div class="insp"><div class="d">${fmt(f.date)}${f.location?(" · "+esc(f.location)):""}</div>
+    <div class="tags">${tags.join("")}</div>${f.notes?`<div class="note">${esc(f.notes)}</div>`:""}
+    <button class="del" onclick="deleteFlight('${d.id}','${f.id}')">Delete flight</button></div>`;
+}
+
+function renderBatteries(){
+  let h="";
+  if(!S.batteries.length){ h += `<div class="empty">No batteries yet — tap <b>＋ Battery</b> to add a pack. Each flight you log can use a battery, bumping its cycle count. 🔋</div>`; }
+  else S.batteries.forEach(b=>{
+    const hp=batHealth(b);
+    const cls = hp.pct>50?"":(hp.pct>20?"warn":"bad");
+    const badgeCls = hp.pct>50?"ok":(hp.pct>20?"warn":"bad");
+    h += `<div class="card" style="display:block;cursor:default"><div style="display:flex;align-items:center;gap:12px">
+      <div class="ic">🔋</div><div class="body"><div class="name">${esc(b.label)}</div>
+      <div class="meta">${b.capacity?esc(b.capacity)+" mAh · ":""}${hp.cyc} cycles · rated ~${hp.rated}</div></div>
+      <span class="badge ${badgeCls}">${hp.pct}% health</span></div>
+      <div class="meter"><i class="${cls}" style="width:${hp.pct}%"></i></div>
+      <div style="display:flex;gap:10px;margin-top:8px">
+        <span class="linklike" onclick="bumpCycle('${b.id}',1)">+1 cycle</span>
+        <span class="linklike" onclick="bumpCycle('${b.id}',-1)">−1 cycle</span>
+        <span class="linklike" onclick="editBattery('${b.id}')">edit</span>
+        <span class="del" onclick="deleteBattery('${b.id}')" style="margin-left:auto">delete</span>
+      </div></div>`;
+  });
+  $("#tabbody").innerHTML = h;
+}
+
+function openDrone(id){ view={name:"drone",droneId:id}; render(); }
+function fabAction(){
+  if(view.name==="drones") return addDrone();
+  if(view.name==="batteries") return addBattery();
+  if(view.name==="drone") return openFlight(view.droneId);
+  // dashboard
+  if(!S.drones.length){ toast("Add a drone first 🚁"); view={name:"drones"}; render(); return; }
+  return openFlight(null);
+}
+
+/* ---------- drone CRUD ---------- */
+function addDrone(){ droneForm(null); }
+function editDrone(id){ droneForm(drone(id)); }
+function droneForm(d){
+  const e = d||{};
+  const bg=document.createElement("div"); bg.className="modal-bg"; bg.id="dBg";
+  bg.innerHTML = `<div class="modal"><h3>${d?"Edit drone":"New drone"}</h3>
+    <label>Name / nickname</label><input id="d_name" value="${esc(e.name||"")}" placeholder="Mavic 3, FPV freestyle, Mini 4 Pro…">
+    <label>Model (optional)</label><input id="d_model" value="${esc(e.model||"")}" placeholder="DJI Mavic 3 Pro">
+    <label>FAA registration # (optional)</label><input id="d_faa" value="${esc(e.faa||"")}" placeholder="FA3XXXXXXX">
+    <div class="modrow">${d?`<button class="del" onclick="deleteDrone('${e.id}')" style="margin-right:auto">Delete</button>`:""}
+      <button class="primary" onclick="saveDrone('${d?e.id:""}')">Save</button><button onclick="closeM('dBg')">Cancel</button></div>
+  </div>`;
+  bg.onclick=ev=>{ if(ev.target===bg) closeM('dBg'); }; document.body.appendChild(bg);
+}
+function saveDrone(id){
+  const name=$("#d_name").value.trim(); if(!name){ toast("Give the drone a name"); return; }
+  const model=$("#d_model").value.trim(), faa=$("#d_faa").value.trim();
+  if(id){ const d=drone(id); d.name=name; d.model=model; d.faa=faa; }
+  else S.drones.push({ id:"d"+Date.now(), name, model, faa, flights:[] });
+  save(); closeM('dBg'); render(); toast("Drone saved 🚁");
+}
+function deleteDrone(id){ if(!confirm("Delete this drone and all its flights?")) return; S.drones=S.drones.filter(d=>d.id!==id); save(); closeM('dBg'); view={name:"drones"}; render(); }
+function deleteFlight(did,fid){ if(!confirm("Delete this flight?")) return; const d=drone(did); if(!d) return; d.flights=d.flights.filter(f=>f.id!==fid); save(); render(); toast("Flight deleted"); }
+
+/* ---------- battery CRUD ---------- */
+function addBattery(){ batteryForm(null); }
+function editBattery(id){ batteryForm(battery(id)); }
+function batteryForm(b){
+  const e=b||{};
+  const bg=document.createElement("div"); bg.className="modal-bg"; bg.id="bBg";
+  bg.innerHTML = `<div class="modal"><h3>${b?"Edit battery":"New battery"}</h3>
+    <label>Label</label><input id="b_label" value="${esc(e.label||"")}" placeholder="Pack A, Mavic #2, 6S 1300…">
+    <div class="row2"><div><label>Capacity (mAh)</label><input id="b_cap" inputmode="numeric" value="${esc(e.capacity||"")}" placeholder="5000"></div>
+      <div><label>Rated cycles</label><input id="b_rated" inputmode="numeric" value="${esc(e.rated||300)}" placeholder="300"></div></div>
+    <label>Charge cycles so far</label><input id="b_cyc" inputmode="numeric" value="${esc(e.cycles||0)}" placeholder="0">
+    <p class="sub" style="margin:8px 0 0">Logging a flight that uses this battery automatically adds a cycle.</p>
+    <div class="modrow"><button class="primary" onclick="saveBattery('${b?e.id:""}')">Save</button><button onclick="closeM('bBg')">Cancel</button></div>
+  </div>`;
+  bg.onclick=ev=>{ if(ev.target===bg) closeM('bBg'); }; document.body.appendChild(bg);
+}
+function saveBattery(id){
+  const label=$("#b_label").value.trim(); if(!label){ toast("Give the battery a label"); return; }
+  const capacity=$("#b_cap").value.trim(), rated=parseInt($("#b_rated").value,10)||300, cycles=parseInt($("#b_cyc").value,10)||0;
+  if(id){ const b=battery(id); b.label=label; b.capacity=capacity; b.rated=rated; b.cycles=cycles; }
+  else S.batteries.push({ id:"b"+Date.now(), label, capacity, rated, cycles });
+  save(); closeM('bBg'); render(); toast("Battery saved 🔋");
+}
+function deleteBattery(id){ if(!confirm("Delete this battery? Flights that referenced it keep their record.")) return; S.batteries=S.batteries.filter(b=>b.id!==id); save(); render(); }
+function bumpCycle(id,delta){ const b=battery(id); if(!b) return; b.cycles=Math.max(0,(b.cycles||0)+delta); save(); render(); }
+
+/* ---------- flight form ---------- */
+let form = {};
+function openFlight(droneId){
+  if(!S.drones.length){ toast("Add a drone first 🚁"); view={name:"drones"}; render(); return; }
+  form = { purpose:"recreational", incident:"none" };
+  const did = droneId || S.drones[0].id;
+  const droneOpts = S.drones.map(d=>`<option value="${d.id}"${d.id===did?" selected":""}>${esc(d.name)}</option>`).join("");
+  const batOpts = `<option value="">— none —</option>`+S.batteries.map(b=>`<option value="${b.id}">${esc(b.label)} (${b.cycles||0} cyc)</option>`).join("");
+  const seg = (key,opts)=>`<div class="seg" data-key="${key}">`+opts.map(o=>`<div class="opt${form[key]===o?" sel":""}" onclick="pick('${key}','${o}',this)">${o}</div>`).join("")+`</div>`;
+  const bg=document.createElement("div"); bg.className="modal-bg"; bg.id="fBg";
+  bg.innerHTML = `<div class="modal"><h3>Log flight</h3>
+    <label>Drone</label><select id="f_drone">${droneOpts}</select>
+    <div class="row2"><div><label>Date</label><input type="date" id="f_date" value="${today()}"></div>
+      <div><label>Flight time (min)</label><input id="f_dur" inputmode="decimal" placeholder="14"></div></div>
+    <label>Location</label><input id="f_loc" placeholder="Field name, park, GPS…">
+    <div class="row2"><div><label>Max altitude (ft)</label><input id="f_alt" inputmode="numeric" placeholder="220"></div>
+      <div><label>Battery used</label><select id="f_bat">${batOpts}</select></div></div>
+    <label>Purpose</label>${seg("purpose",["recreational","Part-107","practice","photo"])}
+    <label>Weather / conditions</label><input id="f_weather" placeholder="clear, 8 mph wind, 60°F">
+    <label>Incident?</label>${seg("incident",["none","note"])}
+    <label>Notes</label><textarea id="f_notes" placeholder="Waypoint mission, prop check, near-miss with birds, photos for client…"></textarea>
+    <div class="modrow"><button class="primary" onclick="saveFlight()">Save flight</button><button onclick="closeM('fBg')">Cancel</button></div>
+  </div>`;
+  bg.onclick=ev=>{ if(ev.target===bg) closeM('fBg'); }; document.body.appendChild(bg);
+}
+function pick(key,val,el){ form[key]=val; el.parentElement.querySelectorAll(".opt").forEach(o=>o.classList.remove("sel")); el.classList.add("sel"); }
+function saveFlight(){
+  const did=$("#f_drone").value; const d=drone(did); if(!d){ toast("Pick a drone"); return; }
+  const batId=$("#f_bat").value||"";
+  const fl={ id:"f"+Date.now(), date:$("#f_date").value||today(), duration:$("#f_dur").value.trim(),
+    location:$("#f_loc").value.trim(), altitude:$("#f_alt").value.trim(), batteryId:batId,
+    purpose:form.purpose, weather:$("#f_weather").value.trim(), incident:form.incident, notes:$("#f_notes").value.trim() };
+  if(!d.flights) d.flights=[];
+  d.flights.unshift(fl);
+  d.flights.sort((a,b)=>b.date.localeCompare(a.date));
+  if(batId){ const b=battery(batId); if(b){ b.cycles=(b.cycles||0)+1; } }
+  save(); closeM('fBg'); render(); toast(batId?"Flight saved · battery +1 cycle 🔋":"Flight saved 🚁");
+}
+
+/* ---------- export (Pro) ---------- */
+function exportCSV(){
+  if(!pro) return openLicense();
+  const rows=[["drone","model","faa_reg","date","location","duration_min","max_altitude_ft","purpose","battery","battery_cycles","weather","incident","notes"]];
+  allFlights().forEach(f=>{ const b=f.batteryId?battery(f.batteryId):null;
+    rows.push([f._drone.name,f._drone.model||"",f._drone.faa||"",f.date,f.location||"",f.duration||"",f.altitude||"",f.purpose||"",b?b.label:"",b?(b.cycles||0):"",f.weather||"",f.incident||"none",(f.notes||"").replace(/\n/g," ")]); });
+  const csv=rows.map(r=>r.map(c=>`"${String(c==null?"":c).replace(/"/g,'""')}"`).join(",")).join("\n");
+  const blob=new Blob([csv],{type:"text/csv"}); const u=URL.createObjectURL(blob);
+  const a=document.createElement("a"); a.href=u; a.download="dronelog-flight-log.csv"; a.click(); setTimeout(()=>URL.revokeObjectURL(u),3000);
+  toast("Flight log exported ✓");
+}
+
+/* ---------- licensing (offline ECDSA P-256) ---------- */
+function fromB(s){s=s.replace(/-/g,"+").replace(/_/g,"/");while(s.length%4)s+="=";const b=atob(s);const a=new Uint8Array(b.length);for(let i=0;i<b.length;i++)a[i]=b.charCodeAt(i);return a;}
+async function verifyLicense(str){try{const[p,sg]=str.trim().split(".");if(!p||!sg)return null;const k=await crypto.subtle.importKey("jwk",PUBLIC_JWK,{name:"ECDSA",namedCurve:"P-256"},false,["verify"]);if(!await crypto.subtle.verify({name:"ECDSA",hash:"SHA-256"},k,fromB(sg),fromB(p)))return null;const pl=JSON.parse(new TextDecoder().decode(fromB(p)));if(pl.exp&&Math.floor(Date.now()/1000)>pl.exp)return{expired:true};return pl;}catch(e){return null;}}
+async function applyLicense(str,silent){const pl=await verifyLicense(str);if(pl&&!pl.expired&&pl.plan==="pro"){pro=true;localStorage.setItem("dronelog_license",str);if(typeof render==="function")render();if(!silent){const o=document.querySelector("#licOk");if(o)o.textContent="Unlocked — thank you";setTimeout(()=>{const b=document.querySelector("#licBg");if(b)b.remove();},800);}return true;}if(!silent){const e=document.querySelector("#licErr");if(e)e.textContent=pl&&pl.expired?"License expired.":"Invalid key.";}return false;}
+function openLicense(){ if(pro){ toast("Pro is active ✓"); return; }
+  const bg=document.createElement("div"); bg.className="modal-bg"; bg.id="licBg";
+  bg.innerHTML=`<div class="modal"><h3>DroneLog Pro — ${PAY.price} ${PAY.token}</h3>
+    <p class="sub" style="margin:0 0 8px">One-time, lifetime. The whole logbook stays free — Pro adds the record-keeping extras.</p>
+    <ul class="feats"><li>⤓ CSV export — a clean flight log for your records</li><li>🔋 Battery health &amp; cycle report</li><li>🛠 Maintenance log</li><li>📊 Flight stats</li></ul>
+    <p style="margin:8px 0 2px"><b>1.</b> Send <b>${PAY.price} ${PAY.token}</b> on <b>${PAY.chain}</b> to:</p>
+    <input class="mono" readonly value="${PAY.wallet}" onclick="this.select()" />
+    <button onclick="navigator.clipboard&&navigator.clipboard.writeText('${PAY.wallet}');toast('Address copied')">⧉ Copy address</button>
+    <p style="margin:10px 0 2px"><b>2.</b> Paste your payment tx hash + email, and we email your key:</p>
+    <input class="mono" id="txh" placeholder="0x… tx hash"/><input class="mono" id="email" placeholder="email"/>
+    <div class="err" id="licErr"></div><div class="ok" id="licOk"></div>
+    <div class="modrow"><button class="primary" onclick="reqKey()">Get my key</button><button onclick="closeM('licBg')">Close</button></div>
+    <details style="margin-top:10px"><summary style="color:var(--mut);cursor:pointer">Have a key?</summary>
+      <input class="mono" id="licKey" placeholder="paste license key"/><button onclick="applyLicense(document.getElementById('licKey').value,false)">Activate</button></details>
+  </div>`;
+  bg.onclick=e=>{ if(e.target===bg) closeM('licBg'); }; document.body.appendChild(bg);
+}
+function reqKey(){ const tx=($("#txh").value||"").trim(), em=($("#email").value||"").trim();
+  const url=PAY.contact+(PAY.contact.includes("?")?"&":"?")+"title="+encodeURIComponent("DroneLog Pro license request")+"&body="+encodeURIComponent("Payment tx hash: "+(tx||"0x...")+"\nEmail: "+em);
+  window.open(url,"_blank"); const o=$("#licOk"); if(o)o.textContent="Opened the request page — your key arrives once payment confirms."; }
+function closeM(id){ const b=document.getElementById(id); if(b)b.remove(); }
+function toast(m){ const t=$("#toast"); t.textContent=m; t.classList.add("show"); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove("show"),2000); }
+
+/* init */
+render();
+(async()=>{ const s=localStorage.getItem("dronelog_license"); if(s) await applyLicense(s,true); })();
+</script>
+</body>
+</html>
